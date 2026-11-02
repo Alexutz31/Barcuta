@@ -741,6 +741,7 @@ class GameRepository {
       FirestorePaths.revealedCards: <String, int>{}, // Empty revealed cards map
       FirestorePaths.phase3Votes: <String, bool>{}, // Empty votes map
       FirestorePaths.phase3VotingComplete: false,
+      FirestorePaths.phase3FlipId: 0,
       // Clear Phase 2 fields
       FirestorePaths.currentSeries: 0,
       FirestorePaths.commonTable: <int>[],
@@ -759,14 +760,15 @@ class GameRepository {
   }) async {
     final gameRef = _firestore.collection(FirestorePaths.games).doc(gameId);
 
-    await _firestore.runTransaction((tx) async {
+    final scheduledWork = await _firestore.runTransaction<(int, bool)?>(
+      (tx) async {
       // Read all necessary data first
       final gameSnap = await tx.get(gameRef);
-      if (!gameSnap.exists) return;
+      if (!gameSnap.exists) return null;
 
       final gameData = gameSnap.data() as Map<String, dynamic>;
       final phase = gameData[FirestorePaths.phase] as String?;
-      if (phase != 'phase3') return;
+      if (phase != 'phase3') return null;
 
       final waveActive = gameData[FirestorePaths.waveActive] as bool? ?? false;
 
@@ -775,7 +777,7 @@ class GameRepository {
       final boatPlayers = (gameData[FirestorePaths.boatPlayers] as List?)?.cast<String>() ?? [];
 
       if (!waveActive || phase3VotingComplete) {
-        return; // Invalid state for voting
+        return null; // Invalid state for voting
       }
 
       // For Step 5 dedicated, only Step 5 players vote together
@@ -785,15 +787,15 @@ class GameRepository {
       // Get player's current step
       final playerRef = gameRef.collection(FirestorePaths.players).doc(playerId);
       final playerSnap = await tx.get(playerRef);
-      if (!playerSnap.exists) return;
+      if (!playerSnap.exists) return null;
 
       final playerData = playerSnap.data() as Map<String, dynamic>;
       final boatStep = playerData[FirestorePaths.boatStep] as int? ?? 0;
-      if (!boatPlayers.contains(playerId)) return;
+      if (!boatPlayers.contains(playerId)) return null;
 
       // Validate player can vote
-      if (step5Dedicated && boatStep != 5) return;
-      if (!step5Dedicated && (boatStep < 1 || boatStep > 4)) return;
+      if (step5Dedicated && boatStep != 5) return null;
+      if (!step5Dedicated && (boatStep < 1 || boatStep > 4)) return null;
 
       // Add vote
       final currentVotes = Map<String, bool>.from((gameData[FirestorePaths.phase3Votes] as Map?) ?? {});
@@ -830,7 +832,7 @@ class GameRepository {
             highestStep = math.max(highestStep, otherBoatStep);
           }
         }
-        if (boatStep != highestStep) return;
+        if (boatStep != highestStep) return null;
       }
 
       // Determine eligible voters
@@ -870,38 +872,40 @@ class GameRepository {
       if (allVoted && eligiblePlayers.isNotEmpty) {
         // All eligible players have voted, reveal card immediately
         debugPrint('Phase 3: All players voted! Eligible: ${eligiblePlayers.length}, Votes: $currentVotes');
+        final flipId = ((gameData[FirestorePaths.phase3FlipId] as int?) ?? 0) + 1;
         tx.update(gameRef, {
           FirestorePaths.phase3VotingComplete: true,
+          FirestorePaths.phase3FlipId: flipId,
         });
 
         // Reveal card immediately (no delay before reveal)
         await _revealPhase3Card(tx, gameRef, gameData, currentVotes, allPlayersData);
-
-        // On Step 5, show the comparison card first, then turn over the Goal.
-        if (step5Dedicated) {
-          Timer(const Duration(seconds: 1), () async {
-            try {
-              await _revealPhase3Goal(gameId);
-            } catch (e) {
-              debugPrint('Phase 3: Error revealing Step 5 Goal: $e');
-            }
-          });
-        }
-
-        // Schedule processing results after 3-second delay (OUTSIDE the transaction)
-        final currentBoatCards = (gameData[FirestorePaths.boatCards] as List?)?.cast<int>() ?? [];
-        debugPrint('Phase 3: Scheduling result processing in 3 seconds...');
-        Timer(const Duration(seconds: 3), () async {
-          debugPrint('Phase 3: Timer fired! Processing results after 3-second delay');
-          try {
-            await _processPhase3Results(gameId, currentVotes, allPlayersData, currentBoatCards);
-            debugPrint('Phase 3: Result processing completed successfully');
-          } catch (e) {
-            debugPrint('Phase 3: Error in result processing: $e');
-          }
-        });
+        return (flipId, step5Dedicated);
       } else {
         debugPrint('Phase 3: Not all voted yet. Eligible: ${eligiblePlayers.length}, Voted: ${currentVotes.length}');
+        return null;
+      }
+      },
+    );
+
+    // Schedule follow-up work only after Firestore confirms the transaction.
+    if (scheduledWork == null) return;
+    final (flipId, step5Dedicated) = scheduledWork;
+    if (step5Dedicated) {
+      Timer(const Duration(seconds: 1), () async {
+        try {
+          await _revealPhase3Goal(gameId, flipId);
+        } catch (e) {
+          debugPrint('Phase 3: Error revealing Step 5 Goal: $e');
+        }
+      });
+    }
+
+    Timer(const Duration(seconds: 3), () async {
+      try {
+        await _processPhase3Results(gameId, flipId);
+      } catch (e) {
+        debugPrint('Phase 3: Error in result processing: $e');
       }
     });
   }
@@ -1044,7 +1048,7 @@ class GameRepository {
   }
 
   /// Reveal the hidden Goal after the Step 5 comparison card has been visible.
-  Future<void> _revealPhase3Goal(String gameId) async {
+  Future<void> _revealPhase3Goal(String gameId, int expectedFlipId) async {
     final gameRef = _firestore.collection(FirestorePaths.games).doc(gameId);
 
     await _firestore.runTransaction((tx) async {
@@ -1053,6 +1057,7 @@ class GameRepository {
 
       final gameData = gameSnap.data() as Map<String, dynamic>;
       if (gameData[FirestorePaths.phase] != 'phase3' ||
+          gameData[FirestorePaths.phase3FlipId] != expectedFlipId ||
           gameData[FirestorePaths.step5Dedicated] != true ||
           gameData[FirestorePaths.phase3VotingComplete] != true ||
           gameData[FirestorePaths.currentFlipStep] != 5) {
@@ -1076,14 +1081,8 @@ class GameRepository {
   }
 
   /// Process Phase 3 results after 3-second delay
-  Future<void> _processPhase3Results(
-    String gameId,
-    Map<String, bool> votes,
-    Map<String, Map<String, dynamic>> allPlayersData,
-    List<int> boatCards,
-  ) async {
+  Future<void> _processPhase3Results(String gameId, int expectedFlipId) async {
     debugPrint('Phase 3: _processPhase3Results called');
-    debugPrint('Phase 3: TESTING - This debug log should appear if my changes are working');
     final gameRef = _firestore.collection(FirestorePaths.games).doc(gameId);
 
     await _firestore.runTransaction((tx) async {
@@ -1093,7 +1092,17 @@ class GameRepository {
 
       final gameData = gameSnap.data() as Map<String, dynamic>;
       final phase = gameData[FirestorePaths.phase] as String?;
-      if (phase != 'phase3') return;
+      if (phase != 'phase3' ||
+          gameData[FirestorePaths.phase3FlipId] != expectedFlipId ||
+          gameData[FirestorePaths.phase3VotingComplete] != true) {
+        return;
+      }
+
+      final votes = Map<String, bool>.from(
+        (gameData[FirestorePaths.phase3Votes] as Map?) ?? {},
+      );
+      final boatCards = (gameData[FirestorePaths.boatCards] as List?)?.cast<int>() ?? [];
+      if (boatCards.length < 5) return;
 
       // Get current flip card and step from game data
       final currentFlipCard = gameData[FirestorePaths.currentFlipCard] as int?;
@@ -1142,7 +1151,7 @@ class GameRepository {
       for (final entry in votes.entries) {
         final playerId = entry.key;
         final isHigher = entry.value;
-        final playerData = allPlayersData[playerId];
+        final playerData = playerDataMap[playerId];
         if (playerData == null) continue;
 
         final boatStep = playerData[FirestorePaths.boatStep] as int? ?? 0;
@@ -1185,7 +1194,7 @@ class GameRepository {
       if (anyCorrect) {
         // At least one player correct - advance correct players, incorrect players go to step 1
         debugPrint('Phase 3: At least one correct - applying individual results');
-        await _applyIndividualResultsWithTracking(tx, gameRef, results, allPlayersData, currentStep5Dedicated, updatedBoatSteps);
+        await _applyIndividualResultsWithTracking(tx, gameRef, results, playerDataMap, currentStep5Dedicated, updatedBoatSteps);
       } else {
         // All players incorrect - all players return to step 1
         debugPrint('Phase 3: All incorrect - resetting all players to step 1');
