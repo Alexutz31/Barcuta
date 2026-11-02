@@ -22,45 +22,61 @@ class GameRepository {
     required String hostName,
     int maxPlayers = GameConstants.maxPlayers,
   }) async {
-    // Generate a unique 4-digit code. Retry a few times on collision.
+    // Keep game IDs random. Reserve each code in a separate document so two
+    // updated clients cannot claim the same code concurrently. The query also
+    // avoids collisions with games created by older app versions.
     const int maxAttempts = 8;
-    String code = _generate4DigitCode();
-    for (int attempt = 0; attempt < maxAttempts; attempt++) {
-      final exists = await _codeExists(code);
-      if (!exists) break;
-      code = _generate4DigitCode();
-    }
-
     final deck = PlayingCard.shuffledDeckIds(random: _rng);
     final gamesCol = _firestore.collection(FirestorePaths.games);
-    final gameDoc = gamesCol.doc();
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      final code = _generate4DigitCode();
+      final legacyMatch = await gamesCol
+          .where(FirestorePaths.code, isEqualTo: code)
+          .limit(1)
+          .get();
+      if (legacyMatch.docs.isNotEmpty) continue;
 
-    final playersCol = gameDoc.collection(FirestorePaths.players);
-    final hostPlayerRef = playersCol.doc();
+      final gameDoc = gamesCol.doc();
+      final reservationRef = _firestore
+          .collection(FirestorePaths.gameCodeReservations)
+          .doc(code);
+      final playersCol = gameDoc.collection(FirestorePaths.players);
+      final hostPlayerRef = playersCol.doc();
+      final reserved = await _firestore.runTransaction<bool>((tx) async {
+        final reservation = await tx.get(reservationRef);
+        if (reservation.exists) return false;
 
-    final batch = _firestore.batch();
-    batch.set(gameDoc, {
-      FirestorePaths.id: gameDoc.id,
-      FirestorePaths.code: code,
-      FirestorePaths.phase: 'created',
-      FirestorePaths.deck: deck,
-      FirestorePaths.drawIndex: 0,
-      FirestorePaths.gameHand: <int>[],
-      FirestorePaths.createdAt: FieldValue.serverTimestamp(),
-      FirestorePaths.maxPlayers: maxPlayers,
-      FirestorePaths.playerCount: 1, // host is first player
-    });
+        tx.set(reservationRef, {
+          FirestorePaths.id: gameDoc.id,
+          FirestorePaths.createdAt: FieldValue.serverTimestamp(),
+        });
 
-    batch.set(hostPlayerRef, {
-      FirestorePaths.id: hostPlayerRef.id,
-      FirestorePaths.name: hostName,
-      FirestorePaths.hand: <int>[],
-      FirestorePaths.joinedAt: FieldValue.serverTimestamp(),
-      FirestorePaths.penalties: 0,
-    });
+        tx.set(gameDoc, {
+          FirestorePaths.id: gameDoc.id,
+          FirestorePaths.code: code,
+          FirestorePaths.phase: 'created',
+          FirestorePaths.deck: deck,
+          FirestorePaths.drawIndex: 0,
+          FirestorePaths.gameHand: <int>[],
+          FirestorePaths.createdAt: FieldValue.serverTimestamp(),
+          FirestorePaths.maxPlayers: maxPlayers,
+          FirestorePaths.playerCount: 1, // host is first player
+        });
 
-    await batch.commit();
-    return (gameDoc.id, hostPlayerRef.id);
+        tx.set(hostPlayerRef, {
+          FirestorePaths.id: hostPlayerRef.id,
+          FirestorePaths.name: hostName,
+          FirestorePaths.hand: <int>[],
+          FirestorePaths.joinedAt: FieldValue.serverTimestamp(),
+          FirestorePaths.penalties: 0,
+        });
+        return true;
+      });
+
+      if (reserved) return (gameDoc.id, hostPlayerRef.id);
+    }
+
+    throw StateError('room_code_unavailable');
   }
 
   /// Draw N cards from the deck and return their ids. Only updates drawIndex,
@@ -282,15 +298,6 @@ class GameRepository {
     });
 
     return (result.$1, result.$2);
-  }
-
-  Future<bool> _codeExists(String code) async {
-    final snapshot = await _firestore
-        .collection(FirestorePaths.games)
-        .where(FirestorePaths.code, isEqualTo: code)
-        .limit(1)
-        .get();
-    return snapshot.docs.isNotEmpty;
   }
 
   /// Add penalty to a player
