@@ -572,17 +572,6 @@ class GameRepository {
       final advanceVotes = (data[FirestorePaths.advanceVotes] as List?)?.cast<String>() ?? [];
       final currentSeries = data[FirestorePaths.currentSeries] as int? ?? 0;
 
-
-      // Read all player documents to reset penalty records
-      final playerSnapshots = <DocumentSnapshot>[];
-      for (final playerId in playerOrder) {
-        final playerRef = gameRef.collection(FirestorePaths.players).doc(playerId);
-        final playerSnap = await tx.get(playerRef);
-        playerSnapshots.add(playerSnap);
-      }
-
-
-
       // Toggle the vote
       final updatedVotes = List<String>.from(advanceVotes);
       if (updatedVotes.contains(playerId)) {
