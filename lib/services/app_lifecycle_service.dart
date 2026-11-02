@@ -18,6 +18,7 @@ class AppLifecycleService with WidgetsBindingObserver {
   Timer? _backgroundTimer;
   static const Duration _backgroundTimeout = Duration(minutes: 5);
   bool _isInitialized = false;
+  int _lifecycleGeneration = 0;
 
   /// Initialize the lifecycle service
   void initialize() {
@@ -32,6 +33,7 @@ class AppLifecycleService with WidgetsBindingObserver {
     if (!_isInitialized) return;
     WidgetsBinding.instance.removeObserver(this);
     _backgroundTimer?.cancel();
+    _lifecycleGeneration++;
     _isInitialized = false;
     debugPrint('AppLifecycleService disposed');
   }
@@ -64,6 +66,7 @@ class AppLifecycleService with WidgetsBindingObserver {
   /// Handle app being resumed from background
   void _handleAppResumed() {
     debugPrint('App resumed from background');
+    _lifecycleGeneration++;
     _backgroundTimer?.cancel();
     _backgroundTimer = null;
   }
@@ -77,24 +80,31 @@ class AppLifecycleService with WidgetsBindingObserver {
   /// Handle app being completely detached/terminated
   void _handleAppDetached() {
     debugPrint('App detached/terminated');
+    _lifecycleGeneration++;
     _backgroundTimer?.cancel();
-    // Perform immediate cleanup since app is being terminated
+    // Best effort only: the platform may stop the process before this request completes.
     _performSessionCleanup();
   }
 
   /// Start timer for background cleanup
   void _startBackgroundTimer() {
     _backgroundTimer?.cancel();
+    final generation = ++_lifecycleGeneration;
     _backgroundTimer = Timer(_backgroundTimeout, () {
       debugPrint('Background timeout reached, performing session cleanup');
-      _performSessionCleanup();
+      _performSessionCleanup(expectedGeneration: generation);
     });
   }
 
   /// Perform session cleanup - leave/destroy current game session
-  Future<void> _performSessionCleanup() async {
+  Future<void> _performSessionCleanup({int? expectedGeneration}) async {
     try {
       final currentState = await _appStateRepository.getState();
+
+      if (expectedGeneration != null && expectedGeneration != _lifecycleGeneration) {
+        debugPrint('Skipping stale session cleanup after app resumed');
+        return;
+      }
       
       if (currentState == null || 
           currentState.gameId == null || 
@@ -118,6 +128,11 @@ class AppLifecycleService with WidgetsBindingObserver {
         debugPrint('Left game as player');
       }
 
+      if (expectedGeneration != null && expectedGeneration != _lifecycleGeneration) {
+        debugPrint('App resumed during session cleanup; preserving local app state');
+        return;
+      }
+
       // Clear the persisted app state
       await _appStateRepository.clear();
       debugPrint('App state cleared');
@@ -125,10 +140,12 @@ class AppLifecycleService with WidgetsBindingObserver {
     } catch (e) {
       debugPrint('Error during session cleanup: $e');
       // Still clear the app state even if cleanup failed
-      try {
-        await _appStateRepository.clear();
-      } catch (clearError) {
-        debugPrint('Error clearing app state: $clearError');
+      if (expectedGeneration == null || expectedGeneration == _lifecycleGeneration) {
+        try {
+          await _appStateRepository.clear();
+        } catch (clearError) {
+          debugPrint('Error clearing app state: $clearError');
+        }
       }
     }
   }

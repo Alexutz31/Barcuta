@@ -1,97 +1,27 @@
 # App Lifecycle Management
 
-This document describes the app lifecycle management system implemented to handle session cleanup when users close the app.
+`AppLifecycleService` performs best-effort cleanup of the locally persisted game session. Mobile platforms may suspend or terminate the process without allowing asynchronous Firestore work to finish, so lifecycle callbacks do not guarantee remote cleanup.
 
-## Overview
+## Current behavior
 
-When users completely close/kill the app (not just putting it in background), they should automatically leave their current game session. This prevents abandoned sessions and ensures proper cleanup of game resources.
+- `paused` and `hidden` start or restart a five-minute timer.
+- `resumed` cancels the timer. A generation check prevents a timer that already fired from starting stale cleanup after the app resumes.
+- If the timer completes while the app remains alive, a host marks the game destroyed and a participant leaves the game. The local app state is then cleared.
+- `detached` attempts the same remote cleanup immediately, but the platform may stop the process before the request completes.
+- Explicit in-app leave/destroy actions remain the reliable client-side cleanup path.
 
-## Implementation
+If the Firestore request has already started when the app resumes, it cannot be cancelled; the generation check only prevents stale work before the request and prevents that work from clearing newer local app state.
 
-### AppLifecycleService
+## Integration
 
-The `AppLifecycleService` class (`lib/services/app_lifecycle_service.dart`) implements `WidgetsBindingObserver` to monitor app lifecycle state changes.
-
-#### Key Features:
-
-1. **App State Monitoring**: Listens to app lifecycle state changes (resumed, paused, detached, etc.)
-
-2. **Background Timer**: When the app goes to background, starts a 5-minute timer. If the app doesn't return within this time, it triggers session cleanup.
-
-3. **Immediate Cleanup**: When the app is completely terminated (`AppLifecycleState.detached`), it immediately performs session cleanup.
-
-4. **Session Cleanup Logic**:
-   - If user is a host: Destroys the entire game
-   - If user is a player: Leaves the game
-   - Clears persisted app state
-
-#### Lifecycle States Handled:
-
-- **resumed**: App comes back from background - cancels cleanup timer
-- **paused**: App goes to background - starts 5-minute cleanup timer  
-- **hidden**: App is hidden but running - treats similar to paused
-- **inactive**: App transitioning between states - no action
-- **detached**: App completely terminated - immediate cleanup
-
-### Integration
-
-The service is integrated into the main app (`lib/main.dart`):
-
-1. Created in `_MyAppState.initState()` after repositories are available
-2. Initialized with `AppStateRepository` and `GameRepository` instances
-3. Properly disposed in `_MyAppState.dispose()`
-
-### Error Handling
-
-The service includes robust error handling:
-
-- Catches exceptions during cleanup operations
-- Still clears app state even if game operations fail
-- Logs errors using `debugPrint` for debugging
-
-## Usage
-
-The service is automatically initialized when the app starts and requires no manual intervention. It works transparently in the background.
-
-### Manual Cleanup
-
-For testing or explicit cleanup, you can call:
-
-```dart
-await lifecycleService.cleanupSession();
-```
+`MyApp` initializes the service after the first frame. Initialization checks that the widget is still mounted, and disposal is safe if the callback has not run.
 
 ## Configuration
 
-### Background Timeout
+The background timeout is five minutes (`Duration(minutes: 5)`) in `AppLifecycleService`.
 
-The background timeout is set to 5 minutes (`Duration(minutes: 5)`). This can be adjusted in the `AppLifecycleService` class:
+## Limitations and follow-up
 
-```dart
-static const Duration _backgroundTimeout = Duration(minutes: 5);
-```
+There is no server-side stale-game expiry in this repository. If abandoned sessions need guaranteed cleanup, add an authoritative server-side expiry mechanism and estimate its bounded Firestore reads, writes, storage, and function/task execution costs before implementation. Client lifecycle callbacks alone cannot provide that guarantee.
 
-### Debug Logging
-
-The service uses `debugPrint` for logging lifecycle events and cleanup operations. These logs are only visible in debug builds.
-
-## Testing
-
-The service can be tested by:
-
-1. Starting a game session
-2. Putting the app in background for more than 5 minutes
-3. Or completely closing/killing the app
-4. Checking that the user is no longer in the game session
-
-## Platform Support
-
-This implementation works across all Flutter platforms:
-- Android
-- iOS  
-- Windows
-- macOS
-- Linux
-- Web
-
-The underlying `WidgetsBindingObserver` is supported on all platforms, though the exact behavior of lifecycle states may vary slightly between platforms.
+Lifecycle tests can verify timer cancellation, generation invalidation, and safe initialization/disposal. They cannot prove that iOS, Android, desktop, or web will invoke termination callbacks or keep the app running long enough to complete a network request.
