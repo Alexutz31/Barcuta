@@ -31,15 +31,19 @@ test('temporary wildcard rule permits unauthenticated reads and writes', async (
       'games/rule-test/players/player-test',
       'gameCodeReservations/1234',
     ];
+    const references = documentPaths.map((path) => doc(firestore, path));
 
-    for (const path of documentPaths) {
-      const reference = doc(firestore, path);
+    for (const reference of references) {
       await assertSucceeds(setDoc(reference, { test: true }));
       await assertSucceeds(getDoc(reference));
-      await assertSucceeds(deleteDoc(reference));
     }
 
-    await assertSucceeds(getDocs(collection(firestore, 'games')));
+    const games = await assertSucceeds(getDocs(collection(firestore, 'games')));
+    assert.equal(games.size, 1);
+
+    for (const reference of references) {
+      await assertSucceeds(deleteDoc(reference));
+    }
   } finally {
     await testEnvironment.cleanup();
   }
