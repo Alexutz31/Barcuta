@@ -38,24 +38,26 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> {
-  late final AppLifecycleService _lifecycleService;
+  AppLifecycleService? _lifecycleService;
 
   @override
   void initState() {
     super.initState();
     // Initialize lifecycle service after repositories are available
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _lifecycleService = AppLifecycleService(
+      if (!mounted) return;
+      final lifecycleService = AppLifecycleService(
         appStateRepository: AppStateRepository(),
         gameRepository: GameRepository(firestore: FirebaseFirestore.instance),
       );
-      _lifecycleService.initialize();
+      lifecycleService.initialize();
+      _lifecycleService = lifecycleService;
     });
   }
 
   @override
   void dispose() {
-    _lifecycleService.dispose();
+    _lifecycleService?.dispose();
     super.dispose();
   }
 
