@@ -77,7 +77,7 @@ Rules during Phase 2
 
 You match ranks only; suits don’t matter.
 
-In your turn you may lay any number of copies of the same rank from your hand.
+You may play any number of cards from your hand that match ranks on the common table, including cards of different ranks. Suits do not matter.
 
 You are never forced to lay; you can save cards for higher multipliers.
 
