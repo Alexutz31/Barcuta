@@ -44,8 +44,8 @@ class LoungeCubit extends Cubit<LoungeState> {
     final persisted = await _appState.getState();
     _playerId = persisted?.playerId;
 
-    _gameSub?.cancel();
-    _playersSub?.cancel();
+    await _gameSub?.cancel();
+    await _playersSub?.cancel();
     _loadingTimeout?.cancel();
 
     // Set a timeout for loading state - if we don't get a response in 10 seconds,
@@ -146,10 +146,5 @@ class LoungeCubit extends Cubit<LoungeState> {
     return super.close();
   }
 
-  Future<void> dispose() async {
-    await _gameSub?.cancel();
-    await _playersSub?.cancel();
-    _loadingTimeout?.cancel();
-  }
 }
 
