@@ -1,25 +1,29 @@
 # Firestore Rules Audit Status
 
-## Findings from the repository
+## Current rules snapshot
 
-- `firebase.json` does not configure a Firestore rules or indexes source file.
-- The repository contains no `firestore.rules` or `firestore.indexes.json`.
-- The Flutter dependencies and call sites do not show Firebase Authentication; Firestore is used directly by the client.
-- Host creation now also writes a `gameCodeReservations/{code}` document, which the reviewed rules must cover.
-- Firebase CLI and `gcloud` are not available in the current development environment.
+The Firebase Console screenshot provided for this task shows this rule:
 
-These facts do not reveal which rules are currently deployed. In particular, the app's current client behavior is not evidence that the deployed rules are safe or permissive.
+```text
+allow read, write: if request.time < timestamp.date(2026, 12, 12);
+```
 
-## Why rules were not authored here
+It appears inside a wildcard document match. This permits unauthenticated reads and writes to every document in the database until December 12, 2026. After that date, the rule denies all client reads and writes. The exact rule is now recorded in `firestore.rules` and referenced by `firebase.json`.
 
-The game uses unauthenticated client writes for room creation, joins, votes, game state, and player state. Without the deployed rules and an agreed identity model, a new ruleset cannot safely distinguish a legitimate room member from a caller spoofing a game or player ID. A permissive placeholder could expose or corrupt game data; a deny-by-default ruleset could stop the app from working.
+The screenshot is the source for this audit finding; Firebase CLI and `gcloud` are not installed here, so the deployed release could not be independently fetched or verified. No rules were deployed.
 
-## Required next steps
+## Authorization implications
 
-1. Provide read access to the Firestore Rules view or a Firebase CLI session for project `barcuta-971a1`.
-2. Decide whether the app will use anonymous Firebase Authentication or another identity mechanism, and how room membership is verified.
-3. Export the deployed rules and review them against every client transaction and listener, including the code-reservation path.
-4. Add the reviewed rules source to `firebase.json` and write emulator tests for allowed and rejected operations.
-5. Review the rules and emulator results before any production deployment.
+- The current rule does not check authentication, room membership, player identity, or game phase.
+- A caller can read, modify, or delete any Firestore document until the expiry date.
+- The rule also covers the `gameCodeReservations/{code}` documents added by the app.
+- The app has no Firebase Authentication dependency. A membership-based replacement needs an agreed identity and authorization design; a guessed restrictive ruleset could break current transactions.
 
-This document records an audit blocker; it does not claim that the deployed rules were inspected or changed.
+## Follow-up before deployment
+
+1. Decide whether the app will use anonymous Firebase Authentication or another identity mechanism, and how room membership is verified.
+2. Write rules that validate room membership, allowed fields, and phase-specific mutations.
+3. Add Firestore Emulator tests for unauthenticated access, valid members, non-members, and invalid phase transitions.
+4. Verify the emulator results against the app's current transaction flows before deploying.
+
+The source file mirrors the provided temporary rule. It is not a hardened ruleset, and this change does not deploy it.

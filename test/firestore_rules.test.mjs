@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+import {
+  assertSucceeds,
+  initializeTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
+
+const projectId = 'demo-barcuta-rules';
+
+test('temporary wildcard rule permits unauthenticated reads and writes', async () => {
+  const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8');
+  const testEnvironment = await initializeTestEnvironment({
+    projectId,
+    firestore: { rules },
+  });
+
+  try {
+    const firestore = testEnvironment.unauthenticatedContext().firestore();
+    const documentPaths = [
+      'games/rule-test',
+      'games/rule-test/players/player-test',
+      'gameCodeReservations/1234',
+    ];
+
+    for (const path of documentPaths) {
+      const reference = doc(firestore, path);
+      await assertSucceeds(setDoc(reference, { test: true }));
+      await assertSucceeds(getDoc(reference));
+      await assertSucceeds(deleteDoc(reference));
+    }
+  } finally {
+    await testEnvironment.cleanup();
+  }
+});
+
+test('the source retains the configured expiration date', async () => {
+  const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8');
+  assert.match(rules, /request\.time < timestamp\.date\(2026, 12, 12\)/);
+});

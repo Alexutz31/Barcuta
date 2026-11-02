@@ -1,0 +1,10 @@
+{
+	"scripts": {
+		"test:firestore-rules": "firebase emulators:exec --only firestore --project demo-barcuta-rules \"node --test test/firestore_rules.test.mjs\""
+	},
+	"devDependencies": {
+		"@firebase/rules-unit-testing": "^6.0.0",
+		"firebase": "^13.1.0",
+		"firebase-tools": "^15.34.2"
+	}
+}
