@@ -45,8 +45,8 @@ class Phase1Cubit extends Cubit<Phase1State> {
       return;
     }
 
-    _gameSubscription?.cancel();
-    _playersSubscription?.cancel();
+    await _gameSubscription?.cancel();
+    await _playersSubscription?.cancel();
 
     // Listen to game state changes
     _gameSubscription = _gameRepository.watchGame(gameId).listen((gameSnap) {
@@ -461,8 +461,8 @@ class Phase1Cubit extends Cubit<Phase1State> {
 
   @override
   Future<void> close() async {
-    _gameSubscription?.cancel();
-    _playersSubscription?.cancel();
+    await _gameSubscription?.cancel();
+    await _playersSubscription?.cancel();
     return super.close();
   }
 }
