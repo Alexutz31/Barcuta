@@ -789,51 +789,49 @@ class GameRepository {
 
       final playerData = playerSnap.data() as Map<String, dynamic>;
       final boatStep = playerData[FirestorePaths.boatStep] as int? ?? 0;
+      if (!boatPlayers.contains(playerId)) return;
 
       // Validate player can vote
       if (step5Dedicated && boatStep != 5) return;
       if (!step5Dedicated && (boatStep < 1 || boatStep > 4)) return;
 
-      // For non-Step 5 dedicated flips, only players at the highest step can vote
-      if (!step5Dedicated) {
-        // Find the highest step among all boat players
-        int highestStep = 0;
-        for (final otherPlayerId in boatPlayers) {
-          final otherPlayerRef = gameRef.collection(FirestorePaths.players).doc(otherPlayerId);
-          final otherPlayerSnap = await tx.get(otherPlayerRef);
-          if (otherPlayerSnap.exists) {
-            final otherPlayerData = otherPlayerSnap.data() as Map<String, dynamic>;
-            final otherBoatStep = otherPlayerData[FirestorePaths.boatStep] as int? ?? 0;
-            if (otherBoatStep > 0 && otherBoatStep <= 4) {
-              highestStep = math.max(highestStep, otherBoatStep);
-            }
-          }
-        }
-
-        // Only players at the highest step can vote
-        if (boatStep != highestStep) return;
-      }
-
       // Add vote
       final currentVotes = Map<String, bool>.from((gameData[FirestorePaths.phase3Votes] as Map?) ?? {});
       currentVotes[playerId] = isHigher;
 
-      // Read all boat players' data upfront for processing
+      // Read each boat player once and reuse the snapshots for validation,
+      // eligibility, reveal, and result processing.
       debugPrint('Phase 3: Vote cast - boatPlayers from Firestore: $boatPlayers');
       final allPlayersData = <String, Map<String, dynamic>>{};
-      for (final playerId in boatPlayers) {
-        final playerRef = gameRef.collection(FirestorePaths.players).doc(playerId);
-        final playerSnap = await tx.get(playerRef);
-        if (playerSnap.exists) {
-          final playerData = playerSnap.data() as Map<String, dynamic>;
-          allPlayersData[playerId] = playerData;
-          debugPrint('Phase 3: Player $playerId data: boatStep=${playerData[FirestorePaths.boatStep]}');
+      for (final boatPlayerId in boatPlayers) {
+        if (boatPlayerId == playerId) {
+          allPlayersData[boatPlayerId] = playerData;
+          continue;
+        }
+
+        final boatPlayerRef = gameRef.collection(FirestorePaths.players).doc(boatPlayerId);
+        final boatPlayerSnap = await tx.get(boatPlayerRef);
+        if (boatPlayerSnap.exists) {
+          final boatPlayerData = boatPlayerSnap.data() as Map<String, dynamic>;
+          allPlayersData[boatPlayerId] = boatPlayerData;
+          debugPrint('Phase 3: Player $boatPlayerId data: boatStep=${boatPlayerData[FirestorePaths.boatStep]}');
         } else {
-          debugPrint('Phase 3: Player $playerId not found in Firestore!');
+          debugPrint('Phase 3: Player $boatPlayerId not found in Firestore!');
         }
       }
       debugPrint('Phase 3: allPlayersData keys: ${allPlayersData.keys.toList()}');
 
+      // For standard flips, only players at the highest occupied step vote.
+      int highestStep = 0;
+      if (!step5Dedicated) {
+        for (final data in allPlayersData.values) {
+          final otherBoatStep = data[FirestorePaths.boatStep] as int? ?? 0;
+          if (otherBoatStep > 0 && otherBoatStep <= 4) {
+            highestStep = math.max(highestStep, otherBoatStep);
+          }
+        }
+        if (boatStep != highestStep) return;
+      }
 
       // Determine eligible voters
       final eligiblePlayers = <String>[];
@@ -848,16 +846,6 @@ class GameRepository {
           }
         }
       } else {
-        // Find the highest step among all boat players
-        int highestStep = 0;
-        for (final entry in allPlayersData.entries) {
-          final playerData = entry.value;
-          final boatStep = playerData[FirestorePaths.boatStep] as int? ?? 0;
-          if (boatStep > 0 && boatStep <= 4) {
-            highestStep = math.max(highestStep, boatStep);
-          }
-        }
-
         // Only players at the highest step can vote
         for (final entry in allPlayersData.entries) {
           final playerData = entry.value;
