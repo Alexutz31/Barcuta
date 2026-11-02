@@ -36,6 +36,7 @@ class FirestorePaths {
   static const String revealedCards = 'revealedCards'; // Map<String, int>: stepNumber -> most recent revealed card ID
   static const String phase3Votes = 'phase3Votes'; // Map<String, bool>: playerId -> isHigher choice
   static const String phase3VotingComplete = 'phase3VotingComplete'; // Boolean: true when all voted but still in delay
+  static const String phase3FlipId = 'phase3FlipId'; // Incremented for each completed vote round
 
   // Player fields
   static const String name = 'name';
