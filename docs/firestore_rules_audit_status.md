@@ -27,3 +27,5 @@ The screenshot is the source for this audit finding; Firebase CLI and `gcloud` a
 4. Verify the emulator results against the app's current transaction flows before deploying.
 
 The source file mirrors the provided temporary rule. It is not a hardened ruleset, and this change does not deploy it.
+
+The emulator test is intended to verify the currently active, pre-expiry behavior. The expiry date is checked in the source text; the test does not simulate a request after that date.

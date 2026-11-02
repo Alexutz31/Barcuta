@@ -6,7 +6,14 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+} from 'firebase/firestore';
 
 const projectId = 'demo-barcuta-rules';
 
@@ -31,6 +38,8 @@ test('temporary wildcard rule permits unauthenticated reads and writes', async (
       await assertSucceeds(getDoc(reference));
       await assertSucceeds(deleteDoc(reference));
     }
+
+    await assertSucceeds(getDocs(collection(firestore, 'games')));
   } finally {
     await testEnvironment.cleanup();
   }
