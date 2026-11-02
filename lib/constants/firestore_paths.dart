@@ -2,6 +2,7 @@ class FirestorePaths {
   // Collections
   static const String games = 'games';
   static const String players = 'players';
+  static const String gameCodeReservations = 'gameCodeReservations';
 
   // Common fields
   static const String id = 'id';

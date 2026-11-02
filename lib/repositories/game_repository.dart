@@ -22,8 +22,9 @@ class GameRepository {
     required String hostName,
     int maxPlayers = GameConstants.maxPlayers,
   }) async {
-    // New game IDs use the room code, letting the game document itself act as
-    // an atomic code reservation. Check legacy random-ID games for collisions.
+    // Keep game IDs random. Reserve each code in a separate document so two
+    // updated clients cannot claim the same code concurrently. The query also
+    // avoids collisions with games created by older app versions.
     const int maxAttempts = 8;
     final deck = PlayingCard.shuffledDeckIds(random: _rng);
     final gamesCol = _firestore.collection(FirestorePaths.games);
@@ -35,12 +36,20 @@ class GameRepository {
           .get();
       if (legacyMatch.docs.isNotEmpty) continue;
 
-      final gameDoc = gamesCol.doc(code);
+      final gameDoc = gamesCol.doc();
+      final reservationRef = _firestore
+          .collection(FirestorePaths.gameCodeReservations)
+          .doc(code);
       final playersCol = gameDoc.collection(FirestorePaths.players);
       final hostPlayerRef = playersCol.doc();
       final reserved = await _firestore.runTransaction<bool>((tx) async {
-        final existingGame = await tx.get(gameDoc);
-        if (existingGame.exists) return false;
+        final reservation = await tx.get(reservationRef);
+        if (reservation.exists) return false;
+
+        tx.set(reservationRef, {
+          FirestorePaths.id: gameDoc.id,
+          FirestorePaths.createdAt: FieldValue.serverTimestamp(),
+        });
 
         tx.set(gameDoc, {
           FirestorePaths.id: gameDoc.id,
