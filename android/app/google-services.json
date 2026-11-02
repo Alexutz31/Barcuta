@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "320837701467",
+    "project_id": "barcuta-971a1",
+    "storage_bucket": "barcuta-971a1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:320837701467:android:da6145f2a99cd525df947e",
+        "android_client_info": {
+          "package_name": "com.example.barcuta"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrQGSeevGE4uvPTXnNEX2f41czMzDciTs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
