@@ -67,7 +67,7 @@ class _HomePageState extends State<HomePage> {
                           SizedBox(height: compact ? 4 : 12),
                           SizedBox(
                             height: compact ? 174 : 218,
-                            child: const _TabletopIllustration(),
+                            child: _TabletopIllustration(compact: compact),
                           ),
                           SizedBox(height: compact ? 8 : 16),
                           _FieldWithSparks(
@@ -237,9 +237,10 @@ class _CozyActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 64,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           IgnorePointer(
             child: CustomPaint(
@@ -306,9 +307,10 @@ class _FieldWithSparks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const sparkColor = Color(0xFFF6B51B);
-    return SizedBox(
-      height: 64,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           const IgnorePointer(
             child: CustomPaint(
@@ -498,7 +500,9 @@ class _HomeHeading extends StatelessWidget {
 }
 
 class _TabletopIllustration extends StatelessWidget {
-  const _TabletopIllustration();
+  const _TabletopIllustration({required this.compact});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -506,7 +510,9 @@ class _TabletopIllustration extends StatelessWidget {
       label: 'Players gathered around the Barcuța card table',
       image: true,
       child: Image.asset(
-        'assets/images/game/home_table_hero.png',
+        compact
+            ? 'assets/images/game/home_table_hero_transparent.png'
+            : 'assets/images/game/home_table_hero.png',
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
       ),
