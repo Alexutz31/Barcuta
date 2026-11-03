@@ -129,7 +129,7 @@ class _HomePageState extends State<HomePage> {
                               ),
                               keyboardType: TextInputType.number,
                               textCapitalization: TextCapitalization.characters,
-                              textInputAction: TextInputAction.join,
+                              textInputAction: TextInputAction.go,
                               maxLength: 4,
                               decoration: _fieldDecoration(
                                 label: strings.gameCodeHint,
@@ -198,9 +198,13 @@ class _HomePageState extends State<HomePage> {
   Future<void> _hostGame() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) return;
-    final gameId = await context.read<HomeCubit>().hostGameWithName(name);
-    if (!mounted) return;
-    context.go('${AppRoutes.lounge}?gameId=$gameId&isHost=true');
+    try {
+      final gameId = await context.read<HomeCubit>().hostGameWithName(name);
+      if (!mounted) return;
+      context.go('${AppRoutes.lounge}?gameId=$gameId&isHost=true');
+    } catch (_) {
+      _showGameActionError();
+    }
   }
 
   Future<void> _joinGame() async {
@@ -212,9 +216,30 @@ class _HomePageState extends State<HomePage> {
         ? (await nameRepository.getName() ?? '')
         : enteredName;
     if (code.length != 4 || name.isEmpty) return;
-    final join = await homeCubit.joinGameWithName(code: code, playerName: name);
+    try {
+      final join = await homeCubit.joinGameWithName(
+        code: code,
+        playerName: name,
+      );
+      if (!mounted) return;
+      context.go('${AppRoutes.lounge}?gameId=${join.$1}&isHost=false');
+    } catch (error) {
+      if (!mounted) return;
+      final strings = S.of(context);
+      final message = error is StateError && error.message == 'game_not_found'
+          ? strings.gameCodeNotFound
+          : strings.gameActionFailed;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  void _showGameActionError() {
     if (!mounted) return;
-    context.go('${AppRoutes.lounge}?gameId=${join.$1}&isHost=false');
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(S.of(context).gameActionFailed)));
   }
 }
 
