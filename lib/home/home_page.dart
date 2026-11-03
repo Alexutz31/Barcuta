@@ -129,7 +129,7 @@ class _HomePageState extends State<HomePage> {
                               ),
                               keyboardType: TextInputType.number,
                               textCapitalization: TextCapitalization.characters,
-                              textInputAction: TextInputAction.join,
+                              textInputAction: TextInputAction.go,
                               maxLength: 4,
                               decoration: _fieldDecoration(
                                 label: strings.gameCodeHint,
