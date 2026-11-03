@@ -253,29 +253,34 @@ class _CozyActionButton extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(40),
               child: Stack(
-                fit: StackFit.expand,
+                fit: StackFit.loose,
                 children: [
-                  ElevatedButton(
-                    onPressed: onPressed,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: color,
-                      foregroundColor: onColor,
-                      disabledBackgroundColor: disabledColor,
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                        fontFamily: 'LilitaOne',
-                        fontSize: 23,
-                        letterSpacing: .5,
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: onPressed,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: color,
+                        foregroundColor: onColor,
+                        disabledBackgroundColor: disabledColor,
+                        shape: const StadiumBorder(),
+                        textStyle: const TextStyle(
+                          fontFamily: 'LilitaOne',
+                          fontSize: 23,
+                          letterSpacing: .5,
+                        ),
+                        elevation: 4,
+                        shadowColor: color.withValues(alpha: .35),
                       ),
-                      elevation: 4,
-                      shadowColor: color.withValues(alpha: .35),
+                      child: Text(label),
                     ),
-                    child: Text(label),
                   ),
-                  IgnorePointer(
-                    child: CustomPaint(
-                      painter: _ButtonShinePainter(
-                        color: Colors.white.withValues(alpha: .32),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _ButtonShinePainter(
+                          color: Colors.white.withValues(alpha: .32),
+                        ),
                       ),
                     ),
                   ),
