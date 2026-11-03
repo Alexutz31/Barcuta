@@ -3,6 +3,8 @@
   "hostGame": "Host Game",
   "or": "or",
   "gameCodeHint": "Game code",
+  "gameCodeNotFound": "No game found with that code. Check the code and try again.",
+  "gameActionFailed": "Couldn't complete that action. Please try again.",
   "joinGame": "Join Game",
   "yourNameHint": "Your name",
   "roomCode": "Room code: {code}",

@@ -13,10 +13,10 @@ class HomeCubit extends Cubit<HomeState> {
     required GameRepository gameRepository,
     required NameRepository nameRepository,
     required AppStateRepository appStateRepository,
-  })  : _repo = gameRepository,
-        _names = nameRepository,
-        _appState = appStateRepository,
-        super(const HomeState.initial());
+  }) : _repo = gameRepository,
+       _names = nameRepository,
+       _appState = appStateRepository,
+       super(const HomeState.initial());
 
   final GameRepository _repo;
   final NameRepository _names;
@@ -24,16 +24,21 @@ class HomeCubit extends Cubit<HomeState> {
 
   Future<String> hostGameWithName(String name) async {
     emit(const HomeState.loading());
-    await _names.setName(name);
-    final res = await _repo.hostGame(hostName: name);
-    await _appState.setState(AppState(
-      route: AppRoutes.lounge,
-      gameId: res.$1,
-      playerId: res.$2,
-      isHost: true,
-    ));
-    emit(const HomeState.idle());
-    return res.$1; // gameId
+    try {
+      await _names.setName(name);
+      final res = await _repo.hostGame(hostName: name);
+      await _appState.setState(
+        AppState(
+          route: AppRoutes.lounge,
+          gameId: res.$1,
+          playerId: res.$2,
+          isHost: true,
+        ),
+      );
+      return res.$1; // gameId
+    } finally {
+      if (!isClosed) emit(const HomeState.idle());
+    }
   }
 
   Future<(String gameId, String playerId)> joinGameWithName({
@@ -41,16 +46,20 @@ class HomeCubit extends Cubit<HomeState> {
     required String playerName,
   }) async {
     emit(const HomeState.loading());
-    await _names.setName(playerName);
-    final res = await _repo.joinGame(code: code, playerName: playerName);
-    await _appState.setState(AppState(
-      route: AppRoutes.lounge,
-      gameId: res.$1,
-      playerId: res.$2,
-      isHost: false,
-    ));
-    emit(const HomeState.idle());
-    return res;
+    try {
+      await _names.setName(playerName);
+      final res = await _repo.joinGame(code: code, playerName: playerName);
+      await _appState.setState(
+        AppState(
+          route: AppRoutes.lounge,
+          gameId: res.$1,
+          playerId: res.$2,
+          isHost: false,
+        ),
+      );
+      return res;
+    } finally {
+      if (!isClosed) emit(const HomeState.idle());
+    }
   }
 }
-
