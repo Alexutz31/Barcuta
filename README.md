@@ -1,10 +1,19 @@
 # Barcuța (The Boat) — Flutter Card Game
 
-> A deterministic, testable card game engine and mobile UI for iOS/Android, built in Flutter. This
-> README distills and operationalizes the *“Product Backlog — Epics & User Stories (Flutter Mobile)”*
-> specification used by the team.&#x20;
+Barcuța is a multiplayer card game for two to eight players on Android and iOS. Host or join a match with a room code, build a hand through card predictions, then play through the Common Table and the Boat. The Flutter UI sits on top of a deterministic Dart game engine that supports repeatable simulations and tests.
 
----
+[View the public project showcase](https://alexandru-apetroaei-projects.flowingpier16.chatgpt.site/barcuta/)
+
+## Screenshots
+
+Android captures from a local two-player test match. Select an image to open it full size.
+
+<p>
+  <a href="docs/screenshots/barcuta.webp"><img src="docs/screenshots/barcuta.webp" width="175" alt="Barcuța home screen with host and join controls"></a>
+  <a href="docs/screenshots/barcuta-lobby.webp"><img src="docs/screenshots/barcuta-lobby.webp" width="175" alt="Local game lobby with two players"></a>
+  <a href="docs/screenshots/barcuta-warmup.webp"><img src="docs/screenshots/barcuta-warmup.webp" width="175" alt="Warmup round with red and black prediction controls"></a>
+  <a href="docs/screenshots/barcuta-commontable.webp"><img src="docs/screenshots/barcuta-commontable.webp" width="175" alt="Shared cards and the player hand in the Common Table phase"></a>
+</p>
 
 ## Table of contents
 
