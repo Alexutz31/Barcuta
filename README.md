@@ -2,8 +2,6 @@
 
 Barcuța is a multiplayer card game for two to eight players on Android and iOS. Host or join a match with a room code, build a hand through card predictions, then play through the Common Table and the Boat. The Flutter UI sits on top of a deterministic Dart game engine that supports repeatable simulations and tests.
 
-[View the public project showcase](https://alexandru-apetroaei-projects.flowingpier16.chatgpt.site/barcuta/)
-
 ## Screenshots
 
 Android captures from a local two-player test match. Select an image to open it full size.
